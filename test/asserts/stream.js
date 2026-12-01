@@ -286,6 +286,68 @@ QUnit.module("stream", function () {
 
         });
 
+        QUnit.test("isStream recognises writable streams and rejects non-streams", function(assert) {
+            var nodejsUtils = require("../../lib/nodejsUtils");
+            var stream = require("stream");
+            var events = require("events");
+
+            var writeStream = fs.createWriteStream(require("tmp").tmpNameSync({postfix:".txt"}));
+            var readStream = fs.createReadStream("package.json");
+            assert.ok(nodejsUtils.isStream(writeStream), "a plain writable stream is a stream");
+            assert.ok(nodejsUtils.isStream(readStream), "a plain readable stream is a stream");
+            assert.ok(nodejsUtils.isStream(new stream.Writable({write:function () {}})), "a Writable is a stream");
+            assert.ok(nodejsUtils.isStream(new stream.Readable({read:function () {}})), "a Readable is a stream");
+            assert.ok(nodejsUtils.isStream(new stream.Duplex({read:function () {}, write:function () {}})), "a Duplex is a stream");
+            assert.ok(nodejsUtils.isStream(new stream.Transform({transform:function (chunk, encoding, cb) { cb(); }})), "a Transform is a stream");
+            assert.ok(nodejsUtils.isStream(new stream.PassThrough()), "a PassThrough is a stream");
+            assert.notOk(nodejsUtils.isStream(new events.EventEmitter()), "an event emitter is not a stream");
+            assert.notOk(nodejsUtils.isStream({}), "a plain object is not a stream");
+            assert.notOk(nodejsUtils.isStream({on:function () {}}), "an object with only on() is not a stream");
+            assert.notOk(nodejsUtils.isStream({on:function () {}, pause:function () {}}), "an object with on() and pause() but no resume() or write() is not a stream");
+            assert.notOk(nodejsUtils.isStream(null), "null is not a stream");
+            assert.notOk(nodejsUtils.isStream(undefined), "undefined is not a stream");
+            assert.notOk(nodejsUtils.isStream("a string"), "a string is not a stream");
+            writeStream.destroy();
+            readStream.destroy();
+        });
+
+        QUnit.test("loadAsync ends with an error when called with a writable stream", function(assert) {
+            var done = assert.async();
+            var writeStream = fs.createWriteStream(require("tmp").tmpNameSync({postfix:".txt"}));
+            JSZip.loadAsync(writeStream).then(function () {
+                assert.ok(false, "loading a zip file from a writable stream is impossible");
+                writeStream.destroy();
+                done();
+            }, function (e) {
+                assert.ok(e.message.match("can't accept a stream when loading"), "the error message is useful");
+                writeStream.destroy();
+                done();
+            });
+        });
+
+        QUnit.test("adding a writable stream as file content fails cleanly on generate", function(assert) {
+            var done = assert.async();
+            var writeStream = fs.createWriteStream(require("tmp").tmpNameSync({postfix:".txt"}));
+            var zip = new JSZip();
+            try {
+                zip.file("hello.txt", writeStream);
+            } catch (e) {
+                assert.ok(false, "adding a writable stream must not throw synchronously: " + e.message);
+                writeStream.destroy();
+                done();
+                return;
+            }
+            zip.generateAsync({type:"string"}).then(function () {
+                assert.ok(false, "generating from a writable stream should fail");
+                writeStream.destroy();
+                done();
+            }, function (e) {
+                assert.ok(e.message.match("Can't read the data of 'hello.txt'"), "the error message is useful");
+                writeStream.destroy();
+                done();
+            });
+        });
+
     } else {
         QUnit.test("generateNodeStream generates an error", function(assert) {
             try {
