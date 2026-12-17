@@ -237,6 +237,56 @@ QUnit.module("load", function () {
             })["catch"](JSZipTestUtils.assertNoError);
     });
 
+    function withZip64ExtensibleData(file, extraData) {
+        var zip64EocdOffset = file.indexOf("PK\x06\x06");
+        var locatorOffset = file.indexOf("PK\x06\x07");
+        var newSize = 44 + extraData.length;
+        var sizeBytes = "";
+        var i;
+        for (i = 0; i < 8; i++) {
+            sizeBytes += String.fromCharCode(newSize & 0xff);
+            newSize = Math.floor(newSize / 256);
+        }
+        return file.slice(0, zip64EocdOffset + 4) +
+            sizeBytes +
+            file.slice(zip64EocdOffset + 12, locatorOffset) +
+            extraData +
+            file.slice(locatorOffset);
+    }
+
+    JSZipTestUtils.testZipFile("zip 64 with extensible data", "ref/zip64.zip", function(assert, file) {
+        var done = assert.async();
+        // Two fields: id=0x0001 length=0, id=0x1234 length=4 ("test")
+        var extraData = "\x01\x00\x00\x00\x00\x00\x34\x12\x04\x00\x00\x00test";
+        JSZip.loadAsync(withZip64ExtensibleData(file, extraData))
+            .then(function (zip) {
+                return zip.file("Hello.txt").async("string");
+            }).then(function (content) {
+                assert.equal(content, "Hello World\n", "the zip with zip64 extensible data was correctly read.");
+                done();
+            })["catch"](JSZipTestUtils.assertNoError);
+    });
+
+    JSZipTestUtils.testZipFile("zip 64 with short or overflowing extensible data", "ref/zip64.zip", function(assert, file) {
+        var done = assert.async();
+        var shortSector = "\x01\x02\x03\x04";
+        // Negative signed 32-bit length (0xFFFFFFFA = -6) would loop forever without bounds checks
+        var negativeLengthField = "\x34\x12\xfa\xff\xff\xff";
+        var overflowingLengthField = "\x34\x12\xff\x00\x00\x00abcd";
+        JSZip.external.Promise.all([
+            JSZip.loadAsync(withZip64ExtensibleData(file, shortSector)),
+            JSZip.loadAsync(withZip64ExtensibleData(file, negativeLengthField)),
+            JSZip.loadAsync(withZip64ExtensibleData(file, overflowingLengthField))
+        ]).then(function (zips) {
+            return JSZip.external.Promise.all(zips.map(function (zip) {
+                return zip.file("Hello.txt").async("string");
+            }));
+        }).then(function (contents) {
+            assert.deepEqual(contents, ["Hello World\n", "Hello World\n", "Hello World\n"], "all zip64 extensible data edge cases were read without looping.");
+            done();
+        })["catch"](JSZipTestUtils.assertNoError);
+    });
+
     // use -fd to force data descriptors as if streaming
     // zip -fd -0 data_descriptor.zip Hello.txt
     JSZipTestUtils.testZipFile("zip with data descriptor", "ref/data_descriptor.zip", function(assert, file) {
