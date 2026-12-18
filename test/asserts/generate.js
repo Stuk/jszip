@@ -327,7 +327,7 @@ QUnit.test("generateAsync uses the current folder level", function (assert) {
         })["catch"](JSZipTestUtils.assertNoError);
 });
 
-QUnit.test("generateAsync keep the explicit / folder", function (assert) {
+QUnit.test("loadAsync makes entries under an explicit root relative", function (assert) {
     var done = assert.async();
 
     var zip = new JSZip();
@@ -336,8 +336,9 @@ QUnit.test("generateAsync keep the explicit / folder", function (assert) {
     zip.generateAsync({type:"string"})
         .then(JSZip.loadAsync)
         .then(function(zip) {
-            assert.ok(zip.file("/file1"), "root files are present");
-            assert.ok(zip.file("/root1/file2"), "root folders are present");
+            assert.ok(zip.file("file1"), "root files are present");
+            assert.ok(zip.file("root1/file2"), "nested files are present");
+            assert.notOk(zip.files["/"], "the root is not an entry");
 
             done();
         })["catch"](JSZipTestUtils.assertNoError);
