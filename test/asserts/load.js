@@ -2,6 +2,34 @@
 
 QUnit.module("load", function () {
 
+    QUnit.test("Load a ZIP with a root directory entry and Windows separators", function (assert) {
+        var archive = new JSZip();
+        archive.folder("./").file("reports\\contacts.csv", "Name\nAda");
+
+        return archive.generateAsync({type: "base64"}).then(function (data) {
+            return JSZip.loadAsync(data, {base64: true});
+        }).then(function (zip) {
+            var entry = zip.file("reports/contacts.csv");
+            assert.deepEqual(Object.keys(zip.files), ["reports/contacts.csv"]);
+            assert.strictEqual(entry.unsafeOriginalName, "./reports\\contacts.csv");
+            return entry.async("string");
+        }).then(function (content) {
+            assert.strictEqual(content, "Name\nAda");
+        });
+    });
+
+    QUnit.test("Reject a file entry with no name after normalization", function (assert) {
+        var archive = new JSZip();
+        archive.file(".", "content");
+
+        return archive.generateAsync({type: "base64"}).then(function (data) {
+            return JSZip.loadAsync(data, {base64: true});
+        }).then(function () {
+            assert.ok(false, "Expected the file entry to be rejected");
+        }, function (error) {
+            assert.strictEqual(error.message, "Invalid ZIP entry name: no file name after normalization");
+        });
+    });
 
     JSZipTestUtils.testZipFile("load(string) works", "ref/all.zip", function(assert, file) {
         var done = assert.async();
@@ -364,11 +392,13 @@ QUnit.module("load", function () {
     });
 
     // zip backslash.zip -0 -X Hel\\lo.txt
-    JSZipTestUtils.testZipFile("Zip text file with backslash in filename", "ref/backslash.zip", function(assert, file) {
+    JSZipTestUtils.testZipFile("Zip text file with a backslash separator", "ref/backslash.zip", function(assert, file) {
         var done = assert.async();
         JSZip.loadAsync(file)
             .then(function (zip){
-                return zip.file("Hel\\lo.txt").async("string");
+                var entry = zip.file("Hel/lo.txt");
+                assert.strictEqual(entry.unsafeOriginalName, "Hel\\lo.txt");
+                return entry.async("string");
             })
             .then(function (content) {
                 assert.equal(content, "Hello World\n", "the utf8 content was correctly read.");
