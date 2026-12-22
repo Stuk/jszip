@@ -39,6 +39,23 @@ zip.file("image.png").async("uint8array").then(function (u8) {
 });
 ```
 
+### Setting the MIME type of an extracted Blob
+
+`async("blob")` returns a Blob with an empty `type` property. If you know the
+entry's MIME type, use [Blob.slice()](https://developer.mozilla.org/en-US/docs/Web/API/Blob/slice)
+to set it while preserving the entire file content:
+
+```js
+zip.file("image.png").async("blob").then(function (blob) {
+    return blob.slice(0, blob.size, "image/png");
+}).then(function (image) {
+    // image.type is "image/png"
+});
+```
+
+The [`mimeType` option of `generateAsync()`]({{site.baseurl}}/documentation/api_jszip/generate_async.html#mimetype-option)
+sets the MIME type of the generated ZIP archive.
+
 ### `onUpdate` callback
 
 If specified, this function will be called each time a chunk is pushed to the
