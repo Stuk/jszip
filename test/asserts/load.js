@@ -437,6 +437,60 @@ QUnit.module("load", function () {
             })["catch"](JSZipTestUtils.assertNoError);
     });
 
+    JSZipTestUtils.testZipFile("zip file with extra bytes between central directory and EOCD", "ref/all.zip", function(assert, file) {
+        var done = assert.async();
+        // Insert a ZIP Digital Signature record (APPNOTE Section V.F) between the central directory and EOCD.
+        var eocdOffset = file.lastIndexOf("\x50\x4b\x05\x06");
+        var digitalSignature = "\x50\x4b\x05\x05\x04\x00SIGN";
+        var modified = file.slice(0, eocdOffset) + digitalSignature + file.slice(eocdOffset);
+
+        JSZip.loadAsync(modified)
+            .then(function (zip) {
+                assert.ok(zip.file("images/smile.gif") !== null, "all entries were read.");
+                return zip.file("Hello.txt").async("string");
+            }).then(function (content) {
+                assert.equal(content, "Hello World\n", "the zip was correctly read.");
+                done();
+            })["catch"](JSZipTestUtils.assertNoError);
+    });
+
+    JSZipTestUtils.testZipFile("zip64 file with extra bytes between central directory and ZIP64 EOCD", "ref/zip64.zip", function(assert, file) {
+        var done = assert.async();
+        var zip64EocdOffset = file.lastIndexOf("\x50\x4b\x06\x06");
+        var digitalSignature = "\x50\x4b\x05\x05\x04\x00SIGN";
+        var modified = file.slice(0, zip64EocdOffset) + digitalSignature + file.slice(zip64EocdOffset);
+        var locatorOffset = modified.lastIndexOf("\x50\x4b\x06\x07");
+        var newZip64EocdOffset = zip64EocdOffset + digitalSignature.length;
+        modified = modified.slice(0, locatorOffset + 8) +
+            String.fromCharCode(newZip64EocdOffset & 0xff, (newZip64EocdOffset >>> 8) & 0xff) +
+            modified.slice(locatorOffset + 10);
+
+        JSZip.loadAsync(modified)
+            .then(function (zip) {
+                return zip.file("Hello.txt").async("string");
+            }).then(function (content) {
+                assert.equal(content, "Hello World\n", "the zip64 archive was correctly read.");
+                done();
+            })["catch"](JSZipTestUtils.assertNoError);
+    });
+
+    JSZipTestUtils.testZipFile("zip64 file with out-of-bounds locator offset falls back cleanly", "ref/zip64.zip", function(assert, file) {
+        var done = assert.async();
+        var locatorOffset = file.lastIndexOf("\x50\x4b\x06\x07");
+        // Set relativeOffsetEndOfZip64CentralDir past EOF (0x0000FFFF > file.length)
+        var modified = file.slice(0, locatorOffset + 8) +
+            "\xff\xff\x00\x00" +
+            file.slice(locatorOffset + 12);
+
+        JSZip.loadAsync(modified)
+            .then(function (zip) {
+                return zip.file("Hello.txt").async("string");
+            }).then(function (content) {
+                assert.equal(content, "Hello World\n", "the zip64 archive fell back to searching for the ZIP64 EOCD.");
+                done();
+            })["catch"](JSZipTestUtils.assertNoError);
+    });
+
 
     JSZipTestUtils.testZipFile("load(promise) works", "ref/all.zip", function(assert, fileAsString) {
         var done = assert.async();
@@ -602,6 +656,26 @@ QUnit.module("load", function () {
                 done();
             }, function failure(e) {
                 assert.ok(e.message.match("stuk.github.io/jszip/documentation"), "the error message is useful");
+                done();
+            });
+    });
+
+    QUnit.test("short non-zip input (< 4 bytes)", function(assert) {
+        var done = assert.async(2);
+        JSZip.loadAsync("")
+            .then(function success() {
+                assert.ok(false, "no exception were thrown");
+                done();
+            }, function failure(e) {
+                assert.ok(e.message.match("stuk.github.io/jszip/documentation"), "empty input gives the not-a-zip error");
+                done();
+            });
+        JSZip.loadAsync("abc")
+            .then(function success() {
+                assert.ok(false, "no exception were thrown");
+                done();
+            }, function failure(e) {
+                assert.ok(e.message.match("stuk.github.io/jszip/documentation"), "3-byte input gives the not-a-zip error");
                 done();
             });
     });
