@@ -13,10 +13,13 @@ __Returns__ : a [nodejs Streams3](https://github.com/nodejs/readable-stream).
 
 name     | type     | default      | description
 ---------|----------|--------------|------------
-type     | String   | `nodebuffer` | only `nodebuffer` is currently supported.
+type     | String or Object | `nodebuffer` | `nodebuffer` or [read options]({{site.baseurl}}/documentation/api_zipobject/async.html#read-options).
 onUpdate | Function |              | an optional function called on each internal update with the metadata.
 
 __Metadata__ : see [the metadata of `async()`]({{site.baseurl}}/documentation/api_zipobject/async.html#onupdate-callback).
+
+For example, `file.nodeStream({chunkSize: 65536})` reads binary data in
+64 KiB chunks. The stream's `highWaterMark` still controls backpressure.
 
 ## Example
 

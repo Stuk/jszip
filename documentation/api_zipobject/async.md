@@ -14,7 +14,7 @@ __Since__: v3.0.0
 
 name     | type     | description
 ---------|----------|------------
-type     | String   | the type of the result. [More](#type-option).
+type     | String or Object | the [output type](#type-option) or [read options](#read-options).
 onUpdate | Function | an optional function called on each internal update with the metadata. [More](#onupdate-callback).
 
 ### `type` option
@@ -38,6 +38,23 @@ zip.file("image.png").async("uint8array").then(function (u8) {
     // ...
 });
 ```
+
+### Read options
+
+Pass `{type, chunkSize}` to adjust how much work JSZip does per tick for
+this read. `chunkSize` defaults to 16384 and must be a positive integer.
+Larger chunks can reduce scheduling and callback overhead on large files,
+at the cost of larger buffers and more time between yields to the UI.
+
+```js
+zip.file("image.png").async({type: "uint8array", chunkSize: 256 * 1024});
+```
+
+For files loaded from a ZIP, `chunkSize` sets both the number of input bytes
+read per tick and the size of the DEFLATE output buffer. One input chunk
+can produce several output chunks. For strings added with `file()`, JSZip
+counts UTF-16 code units and keeps surrogate pairs together. Node.js streams
+passed to `file()` supply their own chunks.
 
 ### `onUpdate` callback
 

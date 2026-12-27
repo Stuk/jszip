@@ -4,6 +4,64 @@ QUnit.module("stream", function () {
 
     QUnit.module("internal");
 
+    QUnit.test("chunkSize is local to a single read", function (assert) {
+        var text = new Array(32772).join("a");
+        var file = new JSZip().file("test", text).file("test");
+        var sizes = [], updates = [];
+        var stream = file.internalStream({type: "string", chunkSize: 32768});
+        stream.on("data", function (data) {
+            sizes.push(data.length);
+        });
+        return JSZip.external.Promise.all([
+            stream.accumulate(),
+            file.async("string", function (meta) {
+                updates.push(meta.percent);
+            })
+        ]).then(function (results) {
+            assert.deepEqual(results, [text, text]);
+            assert.deepEqual(sizes, [32768, 3]);
+            assert.equal(updates.length, 3, "the default is still 16 KiB");
+            assert.equal(updates[2], 100);
+        });
+    });
+
+    QUnit.test("async uses chunkSize when inflating a loaded file", function (assert) {
+        var text = "abc";
+        var updates = [];
+        return new JSZip().file("test", text)
+            .generateAsync({type: "binarystring", compression: "DEFLATE"})
+            .then(JSZip.loadAsync)
+            .then(function (zip) {
+                return zip.file("test").async({type: "string", chunkSize: 1}, function (meta) {
+                    updates.push(meta.percent);
+                });
+            }).then(function (result) {
+                assert.equal(result, text);
+                assert.ok(updates[0] < 100, "compressed input is read in chunks");
+                assert.equal(updates.length, 3, "inflated output is chunked too");
+                assert.equal(updates[2], 100, "the last compressed byte can contain just the end marker");
+            });
+    });
+
+    QUnit.test("single-byte chunks preserve UTF-8 and surrogate pairs", function (assert) {
+        var text = "\uD83D\uDE00\u20AC";
+        var bytes = [240, 159, 152, 128, 226, 130, 172];
+        var zip = new JSZip().file("text", text).file("bytes", bytes);
+        return JSZip.external.Promise.all([
+            zip.file("text").async({type: "array", chunkSize: 1}),
+            zip.file("bytes").async({type: "string", chunkSize: 1})
+        ]).then(function (results) {
+            assert.deepEqual(results, [bytes, text]);
+        });
+    });
+
+    QUnit.test("invalid chunk sizes reject the read", function (assert) {
+        var file = new JSZip().file("test", "test").file("test");
+        [0, -1, 1.5, "2", NaN, Infinity, null].forEach(function (size) {
+            assert.rejects(file.async({type: "string", chunkSize: size}), /chunkSize/);
+        });
+    });
+
     QUnit.test("A stream is pausable", function (assert) {
         // let's get a stream that generates a lot of chunks (~40)
         var zip = new JSZip();
@@ -176,6 +234,21 @@ QUnit.module("stream", function () {
         zipObjectStreamTest("ZipObject#nodeStream generates a working stream[default]", function() {
             var zip = JSZipTestUtils.createZipAll();
             return zip.file("Hello.txt").nodeStream();
+        });
+
+        QUnit.test("nodeStream accepts a chunkSize with the default output type", function (assert) {
+            var done = assert.async();
+            var chunks = [];
+            JSZipTestUtils.createZipAll().file("Hello.txt").nodeStream({chunkSize: 5})
+                .on("data", function (chunk) {
+                    chunks.push(chunk.toString());
+                }).on("end", function () {
+                    assert.deepEqual(chunks, ["Hello", " Worl", "d\n"]);
+                    done();
+                }).on("error", function (e) {
+                    assert.ok(false, e.message);
+                    done();
+                });
         });
 
         QUnit.test("a ZipObject containing a stream can be read with async", function(assert) {

@@ -71,6 +71,12 @@ declare namespace JSZip {
 
     type OnUpdateCallback = (metadata: JSZipMetadata) => void;
 
+    interface JSZipReadOptions<T extends OutputType = OutputType> {
+        type: T;
+        /** Bytes or UTF-16 code units to read per tick. Defaults to 16384. */
+        chunkSize?: number;
+    }
+
     interface JSZipObject {
         name: string;
         /**
@@ -89,12 +95,14 @@ declare namespace JSZip {
 
         /**
          * Prepare the content in the asked type.
-         * @param type the type of the result.
+         * @param type the output type or read options.
          * @param onUpdate a function to call on each internal update.
          * @return Promise the promise of the result.
          */
-        async<T extends OutputType>(type: T, onUpdate?: OnUpdateCallback): Promise<OutputByType[T]>;
-        nodeStream(type?: 'nodebuffer', onUpdate?: OnUpdateCallback): NodeJS.ReadableStream;
+        async<T extends OutputType>(type: T | JSZipReadOptions<T>, onUpdate?: OnUpdateCallback): Promise<OutputByType[T]>;
+        internalStream<T extends 'arraybuffer' | 'blob'>(type: T | JSZipReadOptions<T>): JSZipStreamHelper<OutputByType[T], Uint8Array>;
+        internalStream<T extends OutputType>(type: T | JSZipReadOptions<T>): JSZipStreamHelper<OutputByType[T]>;
+        nodeStream(type?: 'nodebuffer' | Partial<JSZipReadOptions<'nodebuffer'>>, onUpdate?: OnUpdateCallback): NodeJS.ReadableStream;
     }
 
     interface JSZipFileOptions {
@@ -187,11 +195,11 @@ declare namespace JSZip {
     type EndEventCallback = () => void
     type ErrorEventCallback = (error: Error) => void
 
-    interface JSZipStreamHelper<T> {
+    interface JSZipStreamHelper<T, Chunk = T> {
         /**
          * Register a listener on an event
          */
-        on(event: 'data', callback: DataEventCallback<T>): this;
+        on(event: 'data', callback: DataEventCallback<Chunk>): this;
         on(event: 'end', callback: EndEventCallback): this;
         on(event: 'error', callback: ErrorEventCallback): this;
 
