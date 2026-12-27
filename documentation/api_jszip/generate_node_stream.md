@@ -6,7 +6,7 @@ section: api
 
 Generates the complete zip file as a nodejs stream.
 
-__Returns__ : a [nodejs Streams3](https://github.com/nodejs/readable-stream).
+__Returns__ : a [Readable](https://nodejs.org/api/stream.html#class-streamreadable).
 
 __Since__: v3.0.0
 
@@ -33,4 +33,17 @@ zip
     // but is piped here in a writable stream which emits a "finish" event.
     console.log("out.zip written.");
 });
+```
+
+You can also consume the archive one chunk at a time with `for await...of`
+on Node.js 10 and later. Leaving the loop early destroys the stream.
+
+```js
+async function archiveSize(zip) {
+    var size = 0;
+    for await (const chunk of zip.generateNodeStream({streamFiles: true})) {
+        size += chunk.length;
+    }
+    return size;
+}
 ```

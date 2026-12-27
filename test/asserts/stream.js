@@ -116,6 +116,70 @@ QUnit.module("stream", function () {
 
     if (JSZip.support.nodestream) {
 
+        // Use the iterator protocol directly so older Node versions can parse the tests.
+        if (typeof Symbol !== "undefined" && Symbol.asyncIterator && require("stream").Readable.prototype[Symbol.asyncIterator]) {
+            var readChunks = function (stream) {
+                var iterator = stream[Symbol.asyncIterator]();
+                var chunks = [];
+                function next() {
+                    return iterator.next().then(function (step) {
+                        if (step.done) {
+                            return Buffer.concat(chunks);
+                        }
+                        chunks.push(step.value);
+                        return next();
+                    });
+                }
+                return next();
+            };
+
+            QUnit.test("async iteration round-trips an archive and its entries", function (assert) {
+                var content = new Array(16385).join("abcdef");
+                var zip = new JSZip().file("file.txt", content).file("empty", "");
+                return readChunks(zip.generateNodeStream({streamFiles: true}))
+                    .then(function (data) {
+                        return JSZip.loadAsync(data, {checkCRC32: true});
+                    })
+                    .then(function (loaded) {
+                        return Promise.all([
+                            readChunks(loaded.file("file.txt").nodeStream()),
+                            readChunks(loaded.file("empty").nodeStream())
+                        ]);
+                    })
+                    .then(function (files) {
+                        assert.strictEqual(files[0].toString(), content);
+                        assert.strictEqual(files[1].length, 0);
+                    });
+            });
+
+            QUnit.test("async iteration rejects on generation errors", function (assert) {
+                var zip = new JSZip().file("file.txt", "data");
+                var stream = zip.generateNodeStream({compression: "UNKNOWN"});
+                return assert.rejects(readChunks(stream), /not a valid compression/);
+            });
+
+            QUnit.test("returning early keeps a streaming input paused", function (assert) {
+                var PassThrough = require("stream").PassThrough;
+                var input = new PassThrough();
+                var zip = new JSZip().file("file.txt", input);
+                var stream = zip.generateNodeStream({streamFiles: true});
+                var iterator = stream[Symbol.asyncIterator]();
+                return iterator.next().then(function (step) {
+                    assert.notOk(step.done, "received the local file header");
+                    return iterator.return();
+                }).then(function () {
+                    // Let any resume queued by _read run before checking the input.
+                    return new Promise(function (resolve) {
+                        setImmediate(resolve);
+                    });
+                }).then(function () {
+                    assert.ok(stream.destroyed);
+                    assert.ok(input.isPaused(), "the input was not resumed after cancellation");
+                    input.end();
+                });
+            });
+        }
+
         generateStreamTest(
             "generateNodeStream(type:nodebuffer / !streamFiles) generates a working stream", "ref/all.zip",
             JSZipTestUtils.createZipAll,
