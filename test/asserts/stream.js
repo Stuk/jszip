@@ -169,6 +169,20 @@ QUnit.module("stream", function () {
         );
 
 
+        QUnit.test("decode a UTF-8 character split across short stream chunks", function(assert) {
+            var PassThrough = require("stream").PassThrough;
+            var stream = new PassThrough();
+            var zip = new JSZip();
+            zip.file("price.txt", stream);
+            stream.write(Buffer.from([0xe2]));
+            stream.write(Buffer.from([0x82]));
+            stream.end(Buffer.from([0xac, 0x21]));
+
+            return zip.file("price.txt").async("string").then(function (text) {
+                assert.strictEqual(text, "\u20ac!");
+            });
+        });
+
         zipObjectStreamTest("ZipObject#nodeStream generates a working stream[nodebuffer]", function() {
             var zip = JSZipTestUtils.createZipAll();
             return zip.file("Hello.txt").nodeStream("nodebuffer");
