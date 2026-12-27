@@ -14,8 +14,11 @@ of the content in the asked type.
 
 name     | type     | description
 ---------|----------|------------
-type     | String   | the type of the result: `string`, `binarystring`, `uint8array`, `arraybuffer`, `nodebuffer`.
+type     | String or Object | the output type or [read options]({{site.baseurl}}/documentation/api_zipobject/async.html#read-options).
 
+Use `file.internalStream({type: "uint8array", chunkSize: 65536})` to read
+binary data in 64 KiB chunks. The last chunk can be shorter, and text
+conversion can change the size of individual chunks.
 
 ## Example
 
