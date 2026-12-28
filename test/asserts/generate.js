@@ -307,6 +307,25 @@ QUnit.test("missing type throws an exception", function (assert) {
     });
 });
 
+QUnit.test("an empty comment clears the archive comment for one export", function (assert) {
+    var zip = new JSZip();
+    zip.comment = "original";
+    return zip.generateAsync({type: "string", comment: ""})
+        .then(function (data) {
+            return JSZip.loadAsync(data);
+        })
+        .then(function (result) {
+            assert.strictEqual(result.comment, null);
+            return zip.generateAsync({type: "string"});
+        })
+        .then(function (data) {
+            return JSZip.loadAsync(data);
+        })
+        .then(function (result) {
+            assert.strictEqual(result.comment, "original");
+        });
+});
+
 QUnit.test("generateAsync uses the current folder level", function (assert) {
     var done = assert.async();
 
