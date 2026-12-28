@@ -41,6 +41,22 @@ dir             | boolean        | false   | Set to true if this is a directory 
 You shouldn't update the data given to this method: it is kept as it so any
 update will impact the stored data.
 
+#### Line endings in text files
+
+JSZip preserves the line endings in a string. Setting the ZIP platform to
+`UNIX` affects file permissions and leaves the file contents unchanged.
+
+To write a text file with LF line endings, normalize its contents before
+adding it to the archive:
+
+```js
+var text = "first line\r\nsecond line\r\n";
+zip.file("notes.txt", text.replace(/\r\n?/g, "\n"));
+```
+
+This handles both CRLF and standalone CR characters. Apply it only to text
+you want to convert. Pass binary files to `file()` unchanged.
+
 #### About Promise <small>since v3.0.0</small>
 
 You can use a Promise of content directly to simplify async content handling.
