@@ -32,6 +32,22 @@ QUnit.module("file", function () {
         })["catch"](JSZipTestUtils.assertNoError);
     });
 
+    QUnit.test("text line endings survive a UNIX archive round trip", function(assert) {
+        var zip = new JSZip();
+        var text = "one\r\ntwo\nthree\r";
+        zip.file("notes.txt", text);
+        return zip.generateAsync({type: "binarystring", platform: "UNIX"})
+            .then(function (data) {
+                return JSZip.loadAsync(data);
+            })
+            .then(function (archive) {
+                return archive.file("notes.txt").async("string");
+            })
+            .then(function (result) {
+                assert.strictEqual(result, text);
+            });
+    });
+
     JSZipTestUtils.testZipFile("Zip text, folder and image", "ref/all.zip", function(assert, expected) {
         var zip = new JSZip();
         zip.file("Hello.txt", "Hello World\n");
