@@ -740,6 +740,46 @@ QUnit.module("file", function () {
         assert.equal(zip.files["nested/hello.txt"].date.getTime(), referenceDate.getTime(), "the file keeps its explicit date");
     });
 
+    QUnit.test("inherited folder dates are copied, not shared", function (assert) {
+        var zip = new JSZip();
+        zip.folder("docs").file("a.txt", "a").file("b.txt", "b");
+
+        var a = zip.file("docs/a.txt");
+        var b = zip.file("docs/b.txt");
+        var folder = zip.files["docs/"];
+        var folderTime = folder.date.getTime();
+
+        assert.equal(a.date.getTime(), folderTime, "the first file inherits the folder timestamp");
+        assert.equal(b.date.getTime(), folderTime, "the second file inherits the folder timestamp");
+        assert.notStrictEqual(a.date, b.date, "sibling files do not share a Date object");
+        assert.notStrictEqual(a.date, folder.date, "the file and folder do not share a Date object");
+
+        a.date.setUTCFullYear(a.date.getUTCFullYear() - 1);
+        assert.equal(b.date.getTime(), folderTime, "mutating one file date leaves its sibling unchanged");
+        assert.equal(folder.date.getTime(), folderTime, "mutating one file date leaves the folder unchanged");
+    });
+
+    QUnit.test("auto-created folder dates are copied, not shared", function (assert) {
+        var zip = new JSZip();
+        zip.file("a/b/c/file.txt", "content");
+
+        var file = zip.files["a/b/c/file.txt"];
+        var fileTime = file.date.getTime();
+        var folders = [zip.files["a/"], zip.files["a/b/"], zip.files["a/b/c/"]];
+
+        folders.forEach(function (folder) {
+            assert.equal(folder.date.getTime(), fileTime, "the auto-created folder inherits the file timestamp");
+            assert.notStrictEqual(folder.date, file.date, "the auto-created folder does not share the file Date object");
+        });
+        assert.notStrictEqual(folders[0].date, folders[1].date, "auto-created folders do not share a Date object");
+        assert.notStrictEqual(folders[1].date, folders[2].date, "nested auto-created folders do not share a Date object");
+
+        file.date.setUTCFullYear(file.date.getUTCFullYear() - 1);
+        folders.forEach(function (folder) {
+            assert.equal(folder.date.getTime(), fileTime, "mutating the file date leaves auto-created folders unchanged");
+        });
+    });
+
     QUnit.test("Folders can be avoided with createFolders", function (assert) {
         var zip = new JSZip();
         zip.file("test/Readme", "Hello World!\n", {createFolders: false});
