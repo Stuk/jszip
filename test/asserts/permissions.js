@@ -59,6 +59,48 @@ QUnit.module("permissions", function () {
             })["catch"](JSZipTestUtils.assertNoError);
     }
 
+    QUnit.test("preserve file data despite a conflicting DOS directory flag", function (assert) {
+        var zip = new JSZip();
+        zip.file("file.txt", "payload");
+        zip.file("empty", "");
+        // Set the flag after creation to keep both names free of trailing slashes.
+        zip.file("file.txt").dosPermissions = 0x36;
+        zip.file("empty").dosPermissions = 0x10;
+
+        return zip.generateAsync({type: "string", platform: "DOS"})
+            .then(JSZip.loadAsync)
+            .then(function (loaded) {
+                var file = loaded.file("file.txt");
+                assert.ok(loaded.files["empty/"].dir, "an empty directory still uses the flag");
+                assert.strictEqual(file && file.dosPermissions, 0x26, "the file keeps its other DOS permissions");
+                return loaded.generateAsync({type: "string", platform: "DOS"});
+            })
+            .then(JSZip.loadAsync)
+            .then(function (reloaded) {
+                var file = reloaded.file("file.txt");
+                return file && file.async("string");
+            })
+            .then(function (content) {
+                assert.strictEqual(content, "payload", "the data survives reloading");
+            });
+    });
+
+    QUnit.test("reject a DOS recovery that would overwrite a normalized file name", function (assert) {
+        var zip = new JSZip();
+        zip.file("a", "keep");
+        zip.file("dir/../a", "payload", {createFolders: false});
+        zip.file("dir/../a").dosPermissions = 0x10;
+        var target = new JSZip();
+        return zip.generateAsync({type: "string", platform: "DOS"}).then(function (data) {
+            return target.loadAsync(data);
+        }).then(function () {
+            assert.ok(false, "expected ambiguous recovery to fail");
+        }, function (error) {
+            assert.ok(/ambiguous DOS directory entry/.test(error.message), "reported a collision");
+            assert.strictEqual(Object.keys(target.files).length, 0, "no partial changes");
+        });
+    });
+
     function reloadAndAssertUnixPermissions(assert, file){
         var done = assert.async();
         JSZip.loadAsync(file, {createFolders:false})
