@@ -2,6 +2,60 @@
 
 QUnit.module("generate");
 
+QUnit.test("generateInternalStream builds compression workers one file at a time", function (assert) {
+    var done = assert.async();
+    var zip = new JSZip();
+    var started = [];
+    ["first", "second"].forEach(function (name) {
+        zip.file(name, name, {comment: name, compression: "DEFLATE"});
+        var file = zip.file(name);
+        var compress = file._compressWorker;
+        file._compressWorker = function () {
+            started.push(name);
+            return compress.apply(this, arguments);
+        };
+    });
+
+    var stream = zip.generateInternalStream({type: "string", streamFiles: true});
+    assert.deepEqual(started, [], "a paused archive has no active compression workers");
+    zip.file("second").comment = "later comment";
+    zip.file("second", "replacement");
+    stream.accumulate(function (meta) {
+        if (meta.currentFile === "first") {
+            assert.deepEqual(started, ["first"], "the second file is still queued");
+        }
+    }).then(JSZip.loadAsync).then(function (result) {
+        assert.deepEqual(started, ["first", "second"]);
+        assert.equal(result.file("second").comment, "second", "metadata was captured before generation");
+        return result.file("second").async("string");
+    }).then(function (content) {
+        assert.equal(content, "second", "the original input was retained");
+        done();
+    })["catch"](JSZipTestUtils.assertNoError);
+});
+
+QUnit.test("a queued input can reject before generation resumes", function (assert) {
+    var done = assert.async();
+    var zip = new JSZip();
+    var error = new Error("input failed");
+    var fail;
+    zip.file("first", "text");
+    zip.file("second", new JSZip.external.Promise(function (resolve, reject) {
+        fail = reject;
+    }));
+    var stream = zip.generateInternalStream({type: "string"});
+    fail(error);
+    setTimeout(function () {
+        stream.accumulate().then(function () {
+            assert.ok(false, "generation should fail");
+            done();
+        }, function (reason) {
+            assert.strictEqual(reason, error, "the original rejection reaches the reader");
+            done();
+        });
+    }, 0);
+});
+
 function testGenerateFor(testCases, fn) {
     while(testCases.length) {
         var testCase = testCases.shift();
