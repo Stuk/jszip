@@ -178,6 +178,41 @@ QUnit.module("stream", function () {
             return zip.file("Hello.txt").nodeStream();
         });
 
+        QUnit.test("generation yields between empty files", function(assert) {
+            var zip = new JSZip().file("first", "").file("second", "");
+            var yielded = false;
+            assert.expect(1);
+            return zip.generateAsync({type: "nodebuffer"}, function (meta) {
+                if (meta.currentFile === "first") {
+                    setImmediate(function () {
+                        yielded = true;
+                    });
+                } else if (meta.currentFile === "second") {
+                    assert.ok(yielded, "other work ran before the second entry");
+                }
+            });
+        });
+
+        QUnit.test("a paused archive reserves single-use streams before their turn", function(assert) {
+            var done = assert.async();
+            var input = JSZipTestUtils.createZipAll().file("Hello.txt").nodeStream();
+            var zip = new JSZip().file("first", "text").file("second", input);
+            var archive = zip.generateInternalStream({type: "nodebuffer"});
+
+            zip.file("second").async("text").then(function () {
+                assert.ok(false, "the stream was already reserved");
+            }, function (e) {
+                assert.ok(e.message.match("has already been used"));
+            }).then(function () {
+                return archive.accumulate();
+            }).then(JSZip.loadAsync).then(function (result) {
+                return result.file("second").async("text");
+            }).then(function (text) {
+                assert.equal(text, "Hello World\n");
+                done();
+            })["catch"](JSZipTestUtils.assertNoError);
+        });
+
         QUnit.test("a ZipObject containing a stream can be read with async", function(assert) {
             var done = assert.async();
             var stream = JSZipTestUtils.createZipAll().file("Hello.txt").nodeStream();
